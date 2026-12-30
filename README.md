@@ -1,67 +1,102 @@
 # Fiches Médicaments — openFDA
 
-Application console en Python développée dans le cadre du **DS2 — ECUEF132 (Atelier de Programmation Python)**.
-Elle interroge l'API gratuite **openFDA** pour récupérer des informations sur des médicaments, les enregistre localement dans un fichier JSON et permet de les consulter, rechercher, filtrer, analyser et exporter en CSV.
+Application console en Python qui interroge l'API gratuite **openFDA**, enregistre des fiches de médicaments dans `data.json`, puis permet de les afficher, rechercher, filtrer, analyser et exporter au format CSV.
+
+
+
+---
+
+## Sommaire
+
+- [Aperçu](#aperçu)
+- [Prérequis](#prérequis)
+- [Installation](#installation)
+- [Lancement](#lancement)
+- [Fonctionnalités](#fonctionnalités)
+- [API utilisée](#api-utilisée)
+- [Organisation des fichiers](#organisation-des-fichiers)
+- [Format des données](#format-des-données)
+- [Gestion des erreurs](#gestion-des-erreurs)
+- [Équipe](#équipe)
+- [Documentation du projet](#documentation-du-projet)
+- [Pistes d'amélioration](#pistes-damélioration)
+
+---
+
+## Aperçu
+
+L'utilisateur lance un menu interactif en console. Il peut ajouter un médicament en le recherchant sur openFDA (par marque ou par nom générique), consulter sa collection locale, la filtrer par voie d'administration, afficher des statistiques et exporter le tout en CSV lisible dans Excel.
+
+```text
+=== Fiches Medicaments (openFDA) ===
+1) Afficher les medicaments
+2) Ajouter un medicament (via API)
+3) Chercher par nom generique (via API)
+4) Rechercher dans ma collection
+5) Filtrer par voie d'administration
+6) Statistiques
+7) Supprimer une fiche
+8) Exporter en CSV
+9) Quitter
+```
+
+## Prérequis
+
+- **Python 3.8+** (testé avec Python 3.11)
+- Connexion Internet pour les options 2 et 3 (appels à openFDA)
+- `requests` (seule dépendance externe)
+
+
+Aucune clé API n'est nécessaire : l'endpoint `drug/label` d'openFDA est public.
+
+> Limites openFDA sans clé : environ 240 requêtes/minute et 1 000 requêtes/jour par adresse IP.
+
+
+Au démarrage, le programme charge les fiches existantes depuis `data.json`. Si le fichier est absent, la collection démarre vide et sera créée au premier ajout.
+
+## Fonctionnalités
+
+1. **Afficher** les médicaments enregistrés (marque, générique, fabricant, voie, usage).
+2. **Ajouter un médicament via openFDA** — recherche par marque ou nom générique, anti-doublon sur la marque.
+3. **Chercher par nom générique** — récupère jusqu'à 5 fiches et laisse l'utilisateur choisir laquelle ajouter.
+4. **Rechercher dans la collection locale** — mot-clé sur la marque, le générique ou le fabricant.
+5. **Filtrer par voie d'administration** — ex. `ORAL`, `TOPICAL`, `INTRAVENOUS`.
+6. **Statistiques** — total des fiches, nombre de fabricants distincts, répartition par voie et par fabricant.
+7. **Supprimer** une fiche (avec sauvegarde immédiate).
+8. **Exporter en CSV** — génère `medicaments.csv` depuis la collection courante.
+9. **Quitter** proprement.
 
 ## API utilisée
 
-- **Nom :** openFDA — Drug Label API (gratuite, sans clé API)
-- **URL :** `https://api.fda.gov/drug/label.json`
-- **Exemple de requête :** `https://api.fda.gov/drug/label.json?search=openfda.brand_name:Advil&limit=1`
+**openFDA — Drug Label API** (gratuite, sans clé)
 
-> **Remarque :** la base openFDA est en **anglais** (ex. `Advil`, `Tylenol`, `tramadol`, `ibuprofen`, `aspirin`, `acetaminophen`). Les noms commerciaux français comme `Doliprane` renvoient une erreur `404`.
-
-## Organisation du projet
-
-| Fichier | Rôle |
-| --- | --- |
-| `api.py` | Appels HTTP vers openFDA (`chercher_medicament`, `chercher_par_generique`) et gestion des erreurs réseau / `404` |
-| `donnees.py` | Chargement et sauvegarde dans `data.json`, export vers `medicaments.csv` |
-| `produit.py` | Programme principal et menu interactif en console |
-| `data.json` | Collection de médicaments enregistrée (5 fiches d'exemple) |
-| `medicaments.csv` | Export tabulaire généré depuis `data.json` |
-| `JOURNAL_DE_BORD.md` | Journal de bord de l'équipe (répartition, difficultés, choix techniques) |
-| `DECLARATION_IA.md` | Déclaration d'usage de l'IA |
-
-## Installation
-
-Prérequis : **Python 3** et la bibliothèque `requests`.
-
-```bash
-pip install requests
+```text
+https://api.fda.gov/drug/label.json
 ```
 
-## Utilisation
+Requêtes envoyées :
 
-Lancer le programme depuis le dossier du projet :
+| Fonction | Paramètres | Description |
+|---|---|---|
+| `chercher_medicament(nom)` | `search=openfda.brand_name:"..." OR openfda.generic_name:"..."`, `limit=1` | Récupère la première fiche correspondante |
+| `chercher_par_generique(nom)` | `search=openfda.generic_name:"..."`, `limit=5` | Récupère jusqu'à 5 fiches du même générique |
 
-```bash
-python produit.py
-```
+Champs extraits de chaque résultat : `brand_name` (marque), `generic_name` (nom générique), `manufacturer_name` (fabricant), `route` (voie), `purpose` / `indications_and_usage` (usage, tronqué à 160 caractères).
 
-## Fonctionnalités du menu
+> **Important :** la base openFDA est en **anglais**. Les noms commerciaux français comme `Doliprane` ou `Efferalgan` ne sont pas présents ; il faut chercher par générique (`paracetamol` y est référencé sous `acetaminophen`, `ibuprofen`, `tramadol`, etc.).
 
-1. **Afficher les médicaments** enregistrés dans `data.json`.
-2. **Ajouter un médicament (via API)** par nom de marque ou nom générique (avec vérification des doublons).
-3. **Chercher par nom générique (via API)** et choisir une fiche parmi les résultats.
-4. **Rechercher dans ma collection** locale (par marque, nom générique ou fabricant).
-5. **Filtrer par voie d'administration** (ex. `ORAL`, `TOPICAL`).
-6. **Statistiques** : nombre total de fiches, fabricants distincts, répartition par voie et par fabricant.
-7. **Supprimer une fiche** de la collection.
-8. **Exporter en CSV** dans `medicaments.csv`.
-9. **Quitter** le programme proprement.
 
-## Gestion des erreurs
+Rôle de chaque module :
 
-Le programme est conçu pour ne pas planter dans les cas suivants :
-- **Pas de connexion réseau ou délai dépassé** (`requests.exceptions.RequestException`).
-- **Médicament introuvable ou faute de frappe** (statut HTTP `404`).
-- **Erreur serveur** (statut différent de `200`) ou réponse JSON invalide.
-- **Champs manquants dans la réponse de l'API** (utilisation de `.get()` et valeurs par défaut).
-- **Fichier `data.json` absent au premier lancement** (`FileNotFoundError`) ou invalide (`json.JSONDecodeError`).
-- **Saisie invalide** dans le menu ou les choix numériques (`ValueError` via `lire_nombre()`).
+- **`donnees.py`** — `charger()`, `sauvegarder(medicaments)`, `exporter_csv(medicaments)`. Aucun appel réseau, aucun affichage de menu.
+- **`api.py`** — `chercher_medicament(nom)`, `chercher_par_generique(nom, limite=5)`, `appeler_api(params)`. Gère le timeout, le statut 404, les autres erreurs HTTP, le JSON invalide et les champs manquants via `premier_element()` / `extraire_medicament()`.
+- **`produit.py`** — le menu `while True`, la saisie utilisateur (`lire_nombre()`), l'affichage (`afficher_fiche()`, `afficher_medicaments()`) et chaque fonctionnalité (ajout, recherche, filtre, stats, suppression, export).
 
-## Exemple de données (`data.json`)
+Sens des dépendances : `produit.py` → `api.py` et `donnees.py`. Les deux feuilles ne s'importent pas entre elles.
+
+## Format des données
+
+Chaque fiche dans `data.json` est un objet à 5 champs :
 
 ```json
 {
@@ -73,9 +108,21 @@ Le programme est conçu pour ne pas planter dans les cas suivants :
 }
 ```
 
+`data.json` est écrit avec `ensure_ascii=False` et `indent=2` : les caractères non ASCII sont conservés et le fichier reste lisible à la main. `medicaments.csv` reprend exactement les mêmes 5 colonnes, dans le même ordre.
+
+
 ## Équipe
 
-- **[Prénom 1]** : module `donnees.py` (JSON / CSV)
-- **[Prénom 2]** : module `api.py` (appels openFDA)
-- **[Prénom 3]** : module `produit.py` (menu et fonctionnalités)
-- **[Prénom 4]** : tests, documentation et suivi Git
+- **[Prénom 1]** — `donnees.py` (JSON / CSV)
+- **[Prénom2]** — `api.py` (openFDA)
+- **[Nasredine hichri]** — `produit.py` (menu et fonctionnalités)
+- **[Prénom 4]** — tests, `README.md` et documentation
+
+
+## Pistes d'amélioration
+
+- Interface graphique simple (Tkinter) ou mini page web locale.
+- Champ personnel par fiche (notes, posologie, date de péremption).
+- Recherche multi-API pour supporter les noms commerciaux français (BDPM, via `data.gouv.fr`).
+- Cache local des réponses openFDA pour économiser le quota de requêtes.
+- Tests unitaires (`pytest`) sur `extraire_medicament()` et `deja_present()`.
